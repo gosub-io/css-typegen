@@ -90,6 +90,10 @@ impl CssTree {
                 });
             }
         }
+        
+        if elems.is_empty() {
+            return Fields::Unit;
+        }
 
         Fields::Unnamed(FieldsUnnamed {
             paren_token: Default::default(),
@@ -108,6 +112,10 @@ impl CssTree {
             if let Some(ty) = item.to_type(is_aloao || self.is_aloao) {
                 elems.push(ty);
             }
+        }
+        
+        if elems.is_empty() {
+            return None;
         }
 
         if elems.len() == 1 {
