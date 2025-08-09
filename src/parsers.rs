@@ -9,7 +9,7 @@ pub fn gen_parser(ty: &CssType) -> TokenStream {
     let parse = gen_parse_repr(&ty);
     
     quote! {
-        impl Parser for #id {
+        impl Parse for #id {
             fn parse<'a, T: TokenStream<'a>>(input: T) -> IResult<Self, T, ParseError> {
                 #parse
             }
@@ -31,18 +31,26 @@ fn gen_parse_enum(variants: &[(String, CssTree)], is_aloao: bool, name: &str) ->
     let mut parse = TokenStream::new();
     let name = Ident::new(name, Span::call_site());
     
-    for (name, fields) in variants {
-        let name_id = Ident::new(name, Span::call_site());
+    for (n, fields) in variants {
+        let name_id = Ident::new(n, Span::call_site());
         
         let fn_name = Ident::new(&format!("parse_{}", name.to_case(Case::Snake)), Span::call_site());
+        let fn_name = Ident::new(&format!("parse_{}", n.to_case(Case::Snake)), Span::call_site());
+        
         
         let (parse_tree, build_tree) = gen_parse_tree(fields, &mut 0, is_aloao | fields.is_aloao);
         
+        let variant = if build_tree.is_empty() {
+            quote! { #name::#name_id }
+        } else {
+            quote! { #name::#name_id(#build_tree) }
+        };
+        
         parsers.extend(quote! {
-            fn #fn_name<'b, T: TokenStream<'b>>(input: T) -> IResult<#name_id, T, ParseError> {
+            fn #fn_name<'b, T: TokenStream<'b>>(input: T) -> IResult<#name, T, ParseError> {
                 #parse_tree
                 
-                Ok((Self::#name_id(#build_tree), input))
+                Ok((#variant, input))
             }
         });
         
@@ -88,7 +96,7 @@ fn gen_parse_tree(fields: &CssTree, n: &mut usize, is_aloao: bool) -> (TokenStre
                 continue;
             }
             
-            CssRepr::Keyword(kw, _) if is_aloao => {
+            CssRepr::Keyword(kw, _) if !is_aloao => {
                 parse.extend(quote! {
                     let input = parse_keyword(input, #kw)?;
                 });
@@ -100,7 +108,7 @@ fn gen_parse_tree(fields: &CssTree, n: &mut usize, is_aloao: bool) -> (TokenStre
         }
         
         parse.extend(quote! {
-            let (#name, input) = Parser::parse(input)?;
+            let (#name, input) = Parse::parse(input)?;
         });
         
         build.extend(quote! {
