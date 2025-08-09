@@ -78,6 +78,11 @@ pub fn generate_group_struct(
     for component in components {
         match component {
             SyntaxComponent::GenericKeyword { keyword, .. } => {
+                
+                if keyword == "super" {
+                    dbg!(components, is_aloao);
+                }
+                
                 if is_aloao {
                     let id = ident_str(keyword);
 
@@ -284,7 +289,7 @@ pub fn generate_group_enum(
                     args: None,
                     variant_name: keyword.clone(),
                     variant_id: ident_str(keyword),
-                    ty: CssTree::new(),
+                    ty: kw(keyword.clone(), ident_str(&keyword)).into(),
                 });
             }
             SyntaxComponent::Inherit { .. } => {
@@ -295,7 +300,7 @@ pub fn generate_group_enum(
                     args: None,
                     variant_name: "Inherit".to_string(),
                     variant_id: "Inherit".to_string(),
-                    ty: CssTree::new()
+                    ty: kwd("Inherit").into(),
                 });
             }
             SyntaxComponent::Initial { .. } => {
@@ -306,7 +311,7 @@ pub fn generate_group_enum(
                     args: None,
                     variant_name: "Initial".to_string(),
                     variant_id: "Initial".to_string(),
-                    ty: CssTree::new()
+                    ty: kwd("Initial").into(),
                 });
             }
             SyntaxComponent::Definition { datatype, quoted, multipliers, .. } => {
