@@ -33,6 +33,10 @@ fn main() {
             continue;
         }
 
+        if def.0 == "--*" {
+            continue;
+        }
+
         let Some(res) = generate_component_root_ty(&def.1.syntax.components[0], &def.0) else {
             continue;
         };

@@ -743,6 +743,16 @@ pub(crate) fn get_literal(literal: &str) -> String {
         "#" => "Hash",
         "~" => "Tilde",
         "|" => "Pipe",
+        "||" => "DoublePipe",
+        "&&" => "DoubleAmp",
+        "&" => "Amp",
+        "?" => "Question",
+        "@" => "At",
+        ":" => "Colon",
+        ";" => "Semicolon",
+        "." => "Dot",
+        "," => "Comma",
+        "\\" => "Backslash",
         _ => literal,
     };
     

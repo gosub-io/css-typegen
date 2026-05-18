@@ -34,7 +34,7 @@ fn gen_parse_enum(variants: &[(String, CssTree)], is_aloao: bool, name: &str) ->
     for (n, fields) in variants {
         let name_id = Ident::new(n, Span::call_site());
         
-        let fn_name = Ident::new(&format!("parse_{}", name.to_case(Case::Snake)), Span::call_site());
+        let fn_name = Ident::new(&format!("parse_{}", name.to_string().to_case(Case::Snake)), Span::call_site());
         let fn_name = Ident::new(&format!("parse_{}", n.to_case(Case::Snake)), Span::call_site());
         
         
