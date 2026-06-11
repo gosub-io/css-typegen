@@ -84,29 +84,29 @@ const BUILTIN_DATA_TYPES: &[&str] = &[
 
 pub fn get() -> TokenStream {
     let mut items = quote! {
+        /// Zero or more values (`*` in CSS syntax).
+        #[derive(Debug, Clone, PartialEq)]
         pub struct ZeroOrMore<T>(pub Vec<T>);
+        /// One or more values (`+` in CSS syntax).
+        #[derive(Debug, Clone, PartialEq)]
         pub struct OneOrMore<T>(pub Vec<T>);
+        /// One or more comma-separated values (`#` in CSS syntax).
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct CommaSeparated<T>(pub Vec<T>);
+        /// Between `L` and `U` values (`{L,U}` in CSS syntax).
+        #[derive(Debug, Clone, PartialEq)]
         pub struct Between<const L: usize, const U: usize, T>(pub Vec<T>);
+        /// Between `L` and `U` comma-separated values (`#{L,U}` in CSS syntax).
+        #[derive(Debug, Clone, PartialEq)]
         pub struct CommaSeparatedRepeat<const L: usize, const U: usize, T>(pub Vec<T>);
     };
     
-    for dt in BUILTIN_DATA_TYPES {
-        let id = if dt.contains("()") {
-            ident(&dt.replace("()", "Fn"))
-        } else {
-            ident(&format!("{}Def", dt))
-        };
-        
-        
-        items.extend(quote! {
-            type #id = ();
-            
-        })
-        
-    }
-    
-    
-    items
-    
+    // NOTE: primitive value types (`<length>`, `<color>`, …) are no longer
+    // stubbed from a hand-maintained list here. Instead, `finalize` emits a
+    // `type X = ();` placeholder for every type that is referenced but never
+    // generated, so the set of stubs always matches what the output actually
+    // uses and can never collide with a real generated type.
+    let _ = BUILTIN_DATA_TYPES;
 
+    items
 }

@@ -103,10 +103,10 @@ pub fn generate_group_struct(
                 if is_aloao {
                     let keyword = ident(keyword);
                     fields.unnamed.push(parse_quote!(Option<#keyword>));
-                    
+
                     additional.push(StructOrEnum::Struct(parse_quote!(struct #keyword;)));
                 }
-                
+
                 better_name.push_str(&keyword.to_case(Case::Pascal));
             }
             SyntaxComponent::Inherit { .. } => {
@@ -142,12 +142,12 @@ pub fn generate_group_struct(
                     qself: None,
                     path: ty.into(),
                 });
-                
+
                 let mut multipliers = multipliers.clone();
-                
+
                 if is_aloao && !multipliers.contains(&SyntaxComponentMultiplier::Optional) {
                     multipliers.push(SyntaxComponentMultiplier::Optional);
-                    
+
                 }
 
                 fields.unnamed.push(Field {

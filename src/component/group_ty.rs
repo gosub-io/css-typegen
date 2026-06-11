@@ -84,13 +84,13 @@ pub fn generate_group_struct(
                 }
                 
                 if is_aloao {
+                    // The keyword renders as a `bool` presence flag (see
+                    // `CssItem::to_type`), so we no longer emit a marker struct
+                    // for it to reference.
                     let id = ident_str(keyword);
-
-                    additional.push(CssType::unit(keyword.clone(), &id));
-
                     items.push(kw(keyword.clone(), id));
                 }
-                
+
                 better_name.push_str(&keyword.to_case(Case::Pascal));
             }
             SyntaxComponent::Inherit { .. } => {
@@ -117,7 +117,7 @@ pub fn generate_group_struct(
 
                 let ty = datatype.trim_end_matches("()");
 
-                better_name.push_str(ty);
+                push_name(&mut better_name, &ty.to_case(Case::Pascal));
                 let ty = format!("{}{suffix}", ty.to_case(Case::Pascal));
 
 
@@ -196,6 +196,10 @@ pub fn generate_group_struct(
                 let res = generate_group(components, *combinator, Name::new(&name_init));
                 additional.extend(res.1);
 
+                // Fold a meaningful child name into our own, so a parent built
+                // out of sub-groups gets a descriptive name instead of `GroupN`.
+                push_real_name(&mut better_name, &res.0.id);
+
                 match res.0.repr {
                     CssTypeRepr::Struct(mut s) => {
                         match s.items.len() {
@@ -237,7 +241,7 @@ pub fn generate_group_struct(
             }
 
             SyntaxComponent::Builtin { datatype, multipliers } => {
-                better_name.push_str(&datatype.to_case(Case::Pascal));
+                push_name(&mut better_name, &datatype.to_case(Case::Pascal));
 
                 items.push(CssItem::with_multiplier(
                     CssRepr::Sub(datatype.to_case(Case::Pascal)),
@@ -285,7 +289,10 @@ pub fn generate_group_enum(
                 let id = ident(keyword);
                 candidates.push(VariantInfo {
                     base: id.to_string(),
-                    kind: "GenericKeyword".to_string(),
+                    // `kind` doubles as the disambiguation suffix on name
+                    // collisions, so keep it reader-friendly (`FitContentKeyword`
+                    // rather than `FitContentGenericKeyword`).
+                    kind: "Keyword".to_string(),
                     args: None,
                     variant_name: keyword.clone(),
                     variant_id: ident_str(keyword),
@@ -317,7 +324,7 @@ pub fn generate_group_enum(
             SyntaxComponent::Definition { datatype, quoted, multipliers, .. } => {
                 let suffix = if *quoted { "" } else if datatype.contains("()") { "Fn" } else { "Def" };
                 let id = datatype.to_case(Case::Pascal).replace("()", "");
-                better_name.push_str(&id);
+                push_name(&mut better_name, &id);
                 
                 let id_def = &format!("{}{suffix}", id);
 
@@ -381,12 +388,24 @@ pub fn generate_group_enum(
                 group_name += 1;
                 additional.extend(res.1);
 
+                // Fold a meaningful child name into our own (see struct path).
+                push_real_name(&mut better_name, &res.0.id);
+
 
 
                 match res.0.repr {
                     CssTypeRepr::Struct(s) => {
+                        // A juxtaposition group becomes an inline struct-variant
+                        // whose fields are already self-describing. Name the
+                        // variant after its primary (first nameable) component
+                        // rather than the concatenation of every component, so we
+                        // get `GridTemplateRows` instead of
+                        // `GridTemplateRowsAutoFlowDenseGridAutoColumns`. The full
+                        // concatenation stays available as the collision fallback.
+                        let base = primary_name(&s).unwrap_or_else(|| res.0.id.clone());
+
                         candidates.push(VariantInfo {
-                            base: res.0.id.to_string(),
+                            base,
                             kind: "GroupStruct".to_string(),
                             args: None,
                             ty: s.add_multiplier(multipliers.as_slice().into()),
@@ -444,7 +463,7 @@ pub fn generate_group_enum(
                 });
             }
             SyntaxComponent::Builtin { datatype, multipliers } => {
-                better_name.push_str(&datatype.to_case(Case::Pascal));
+                push_name(&mut better_name, &datatype.to_case(Case::Pascal));
 
                 let ty = CssItem::with_multiplier(
                     CssRepr::Sub(datatype.to_case(Case::Pascal)),
@@ -539,16 +558,26 @@ pub fn generate_group_enum(
                 }
             } else {
                 for &i in idxs {
+                    // Disambiguate same-named variants with a *meaningful* suffix
+                    // (a keyword marker, the type suffix, or a secondary component
+                    // name) and only fall back to a numeric counter. Internal
+                    // bookkeeping kinds like `GroupStruct`/`Value` must never leak
+                    // into the public variant name.
+                    let suffix = disambig_suffix(&candidates[i]);
                     let c = &mut candidates[i];
-                    let ident_string = format!("{}{}", c.base, c.kind);
+                    let ident_string = if suffix.is_empty() {
+                        c.base.clone()
+                    } else {
+                        format!("{}{}", c.base, suffix)
+                    };
                     let mut n = 1;
                     let mut try_ident = ident_string.clone();
-                    
+
                     while used_names.contains(&try_ident) {
                         try_ident = format!("{}{}", ident_string, n);
                         n += 1;
                     }
-                    
+
                     c.variant_id = ident_str(&try_ident);
                     used_names.insert(try_ident);
                 }
@@ -646,6 +675,84 @@ fn fix_fields(fields: Fields, multipliers: &[SyntaxComponentMultiplier]) -> Fiel
 
         Fields::Unit => Fields::Unit,
     }
+}
+
+/// The PascalCase name of a value-bearing item, or `None` for items that carry
+/// no natural name (literals, anonymous groups/tuples). Mirrors the field-naming
+/// logic in `repr::syn` so variant names line up with the fields they describe.
+fn item_name(item: &CssItem) -> Option<String> {
+    let raw = match &item.repr {
+        CssRepr::Sub(name) => strip_ty_suffix(name),
+        CssRepr::Definition(name) => name.as_str(),
+        CssRepr::Function(name, _) => strip_ty_suffix(name),
+        CssRepr::Keyword(_, kw_id) => kw_id.as_str(),
+        CssRepr::Lit(_) => return None,
+        // Recurse into anonymous tuples/groups so a variant built from a nested
+        // group is still named after a real inner component (e.g. the grid
+        // "areas" form becomes `LineNames` rather than `GridTemplateGroup1`).
+        CssRepr::Group(_, tree) | CssRepr::Tuple(tree) => {
+            return tree.items.iter().find_map(item_name);
+        }
+    };
+
+    (!raw.is_empty()).then(|| raw.to_string())
+}
+
+/// Strip the synthetic `Def`/`Fn` suffixes so a `LengthPercentageDef` component
+/// names a `LengthPercentage` variant rather than `LengthPercentageDef`.
+fn strip_ty_suffix(name: &str) -> &str {
+    name.strip_suffix("Def")
+        .or_else(|| name.strip_suffix("Fn"))
+        .filter(|s| !s.is_empty())
+        .unwrap_or(name)
+}
+
+/// Name of the first value-bearing component of a juxtaposition group — the
+/// "primary" component we name its enum variant after.
+fn primary_name(tree: &CssTree) -> Option<String> {
+    nth_name(tree, 0)
+}
+
+/// Name of the `n`-th (0-based) value-bearing component of a group, skipping
+/// literals/keywords/anonymous sub-groups that contribute no field.
+fn nth_name(tree: &CssTree, n: usize) -> Option<String> {
+    tree.items.iter().filter_map(item_name).nth(n)
+}
+
+/// The suffix used to disambiguate two variants that resolved to the same base
+/// name. Prefers something meaningful over a bare counter, but never exposes the
+/// internal `kind` bookkeeping string.
+fn disambig_suffix(c: &VariantInfo) -> String {
+    match c.kind.as_str() {
+        // `auto` keyword vs `<auto>` definition, etc.
+        "Keyword" => "Keyword".to_string(),
+        "Def" | "Fn" => c.kind.clone(),
+        // Fall back to the group's secondary component, e.g. two grid variants
+        // both led by `GridTemplateRows` differ by `...AutoColumns`.
+        "GroupStruct" => nth_name(&c.ty, 1).unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+/// Append a child type's name to a `better_name` accumulator, but only when the
+/// child has a real (non-`GroupN`) name worth surfacing.
+fn push_real_name(better_name: &mut String, child_id: &str) {
+    if child_id.is_empty() || child_id.contains("Group") {
+        return;
+    }
+
+    push_name(better_name, child_id);
+}
+
+/// Append a PascalCase segment to a `better_name` accumulator, skipping an
+/// immediate repeat so `<border-image-width> <border-image-width>` does not
+/// become `BorderImageWidthBorderImageWidth`.
+fn push_name(better_name: &mut String, segment: &str) {
+    if segment.is_empty() || better_name.ends_with(segment) {
+        return;
+    }
+
+    better_name.push_str(segment);
 }
 
 pub fn kw(name: String, id: String) -> CssItem {

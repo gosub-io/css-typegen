@@ -19,7 +19,9 @@ pub fn value_to_ident(val: &CssValue) -> String {
             "Initial".to_string()
         }
         CssValue::Zero => {
-            "Zero".to_string()
+            // Match the `Num{n}` convention used for other numeric identifiers
+            // (see `ident_str`) so `0 | 1` becomes `Num0 | Num1`, not `Zero | _1`.
+            "Num0".to_string()
         }
 
         _ => unimplemented!()
